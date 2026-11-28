@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/fraunces/full-italic.css";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Palette: warm linen paper, olive ink, terracotta thread ─────────────── */
+:root {
+  --paper: #f3eee2;
+  --paper-2: #ebe4d3;
+  --surface: #fbf8f1;
+  --surface-2: #f6f1e6;
+  --ink: #1e2118;
+  --ink-2: #4a4d40;
+  --ink-3: #7c7d6e;
+  --line: #ddd4bf;
+  --line-2: #cfc4aa;
+  --olive: #4d5a26;
+  --olive-2: #66763a;
+  --olive-soft: #e3e5cc;
+  --thread: #b4532a;
+  --thread-soft: #f4dccd;
+  --gold: #a07a1c;
+  --focus: #66763a;
+
+  --cat-support: #3f6585;
+  --cat-sales: #8c6d12;
+  --cat-invoice: #7b4670;
+  --cat-order: #b4532a;
+  --cat-news: #687359;
+  --cat-spam: #8b8274;
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #13150f;
+  --paper-2: #181a13;
+  --surface: #1c1f17;
+  --surface-2: #22261c;
+  --ink: #ece6d5;
+  --ink-2: #c2bca9;
+  --ink-3: #8e8a79;
+  --line: #2f3327;
+  --line-2: #3d4232;
+  --olive: #b3c072;
+  --olive-2: #c9d58b;
+  --olive-soft: #2b3220;
+  --thread: #e68a5c;
+  --thread-soft: #3a241a;
+  --gold: #d9b24c;
+  --focus: #c9d58b;
+
+  --cat-support: #8fb3d4;
+  --cat-sales: #dcbb5a;
+  --cat-invoice: #cf98c3;
+  --cat-order: #e68a5c;
+  --cat-news: #a8b398;
+  --cat-spam: #a49b8c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Instrument Sans Variable", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-olive: var(--olive);
+  --color-olive-2: var(--olive-2);
+  --color-olive-soft: var(--olive-soft);
+  --color-thread: var(--thread);
+  --color-thread-soft: var(--thread-soft);
+  --color-gold: var(--gold);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background-color: var(--paper);
+  /* faint linen weave */
+  background-image:
+    repeating-linear-gradient(0deg, color-mix(in oklab, var(--ink) 2.2%, transparent) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, color-mix(in oklab, var(--ink) 1.6%, transparent) 0 1px, transparent 1px 5px);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: var(--olive-soft);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Stitched divider — the "thread" motif used across the UI */
+.stitch-b {
+  border-bottom: 1.5px dashed var(--line-2);
+}
+.stitch-t {
+  border-top: 1.5px dashed var(--line-2);
+}
+.stitch-l {
+  border-left: 1.5px dashed var(--line-2);
+}
+
+.thread-line {
+  background-image: linear-gradient(to bottom, var(--olive-2) 55%, transparent 0);
+  background-size: 2px 9px;
+  background-repeat: repeat-y;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+.font-display {
+  font-variation-settings: "opsz" 96, "SOFT" 50, "WONK" 1;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes arrive {
+  0% {
+    background-color: var(--olive-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.arrive {
+  animation: arrive 2.4s ease-out both;
+}
+
+@keyframes needle {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: needle 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .arrive,
+  .spin {
+    animation: none;
+  }
+}

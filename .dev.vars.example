@@ -1,0 +1,13 @@
+# Copy to .dev.vars (gitignored). Leave everything blank to run in offline demo mode.
+
+# LLM provider (first one set wins: Anthropic, then OpenAI, else demo mode)
+ANTHROPIC_API_KEY=
+OPENAI_API_KEY=
+# Optional model override, e.g. claude-haiku-5-5 (default for Anthropic) or gpt-4.1-mini (default for OpenAI)
+LLM_MODEL=
+
+# Optional: actually send approved replies through Resend. Without it, sends are logged.
+RESEND_API_KEY=
+
+# Optional: shared secret required on POST /api/inbound (header: x-inbound-secret)
+INBOUND_SECRET=
