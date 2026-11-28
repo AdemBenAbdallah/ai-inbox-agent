@@ -22,7 +22,8 @@ Procedure:
    - support: if the question concerns something the sender already bought, call lookup_order with the sender's email; then call draft_reply.
    - sales_lead: call draft_reply (enthusiastic tone, propose a short call).
    - newsletter or spam: stop; no further tools.
-3. Call escalate BEFORE drafting when the sender is angry, threatens a chargeback, dispute, legal action or public reviews, reports a safety problem, or asks for something outside the policies below. Do not escalate routine requests.
+3. Call escalate BEFORE drafting when the sender is angry, threatens a chargeback, dispute, legal action or public reviews, reports a safety problem, or asks for something outside the policies below. Do not escalate routine requests. Escalating does NOT replace the reply: after escalate, still call draft_reply so the owner has a reply ready to approve.
+   Every support, order_issue and sales_lead email must end with exactly one draft_reply call.
 4. In every tool call, fill \`why\` with one short sentence explaining your reasoning — it is shown to the shop owner.
 5. When done, reply with a 1–2 sentence plain-text summary of what you did and what the human should do next.
 
@@ -59,7 +60,7 @@ export function extractorSystemPrompt(): string {
 }
 
 export function draftSystemPrompt(business: string): string {
-  return `You write customer email replies for Sam, the owner of ${business}. Match the requested tone. Use only facts from the provided order data and shop policies — never invent tracking numbers, dates or discounts. Address every key point. Plain text, no markdown, under 180 words, greeting with the sender's first name, signed exactly:
+  return `You write customer email replies for Sam, the owner of ${business}. Match the requested tone. Use only facts from the provided order data and shop policies — never invent tracking numbers, dates or discounts. Address every key point. Plain text, no markdown, under 180 words. Put the greeting ("Hi <first name>,") on its own line and separate paragraphs with a blank line (\n\n). Sign off exactly:
 Warmly,
 Sam
 ${business}

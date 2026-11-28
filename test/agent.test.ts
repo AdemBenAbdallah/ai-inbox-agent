@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runInboxAgent } from "../src/worker/agent/run";
+import { tidyDraftBody } from "../src/worker/agent/tools";
 import { DemoProvider } from "../src/worker/llm/demo";
 import type { AgentLoopArgs, LLMProvider } from "../src/worker/llm/types";
 import { memoryOrders, seed, toAgentEmail } from "./helpers";
@@ -131,5 +132,20 @@ describe("tool execution guard rails", () => {
     expect(JSON.stringify(llm.results[5]!.output)).toMatch(/not drafted for spam/);
     expect(r.steps).toHaveLength(6);
     expect(r.draft).toBeNull();
+  });
+});
+
+describe("tidyDraftBody", () => {
+  it("restores greeting, paragraphs and sign-off for one-line model output", () => {
+    const one =
+      "Daniel, I am so sorry your order OT-10418 is delayed. I understand these were a wedding gift. I have escalated your case. We will ship a replacement today at no cost to you, by overnight express. You will get the new tracking number within a few hours of dispatch. Warmly, Sam Olive & Thread";
+    const out = tidyDraftBody(one, "Olive & Thread");
+    expect(out.startsWith("Daniel,\n\nI am so sorry")).toBe(true);
+    expect(out.endsWith("\n\nWarmly,\nSam\nOlive & Thread")).toBe(true);
+    expect(out.split("\n\n").length).toBeGreaterThanOrEqual(4);
+  });
+  it("leaves already-formatted drafts alone", () => {
+    const ok = "Hi Maya,\n\nThanks!\n\nWarmly,\nSam\nOlive & Thread";
+    expect(tidyDraftBody(ok, "Olive & Thread")).toBe(ok);
   });
 });

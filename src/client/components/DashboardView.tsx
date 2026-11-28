@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { CATEGORIES, CATEGORY_LABELS, type AppStatus } from "../../shared/types";
+import { CATEGORIES, CATEGORY_LABELS, ENGINE_LABELS, type AppStatus } from "../../shared/types";
 import { api } from "../lib/api";
-import { duration, minutesToHuman, money } from "../lib/format";
+import { duration, minutesToHuman, money, shortModel } from "../lib/format";
 import { useAsync } from "../lib/hooks";
 import { IconBolt, IconCheck, IconClock, IconFlag, IconInbox, IconReceipt, ToolIcon } from "./Icons";
 import { CATEGORY_VAR, Eyebrow, Spinner, cx } from "./ui";
@@ -89,7 +89,16 @@ export function DashboardView({ version, status }: { version: number; status: Ap
                 <div className="flex items-center gap-1.5 text-ink-3">
                   <IconBolt width={13} height={13} /> Engine
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[13px]">{status ? `${status.provider} · ${status.model}` : "—"}</div>
+                <div className="mt-0.5 truncate text-[13px]">
+                  {status ? (
+                    <>
+                      {ENGINE_LABELS[status.provider]}
+                      {status.provider !== "demo" && <span className="font-mono text-ink-3"> · {shortModel(status.model)}</span>}
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </div>
               </div>
               <div>
                 <div className="text-ink-3">Replies sent</div>
@@ -100,9 +109,34 @@ export function DashboardView({ version, status }: { version: number; status: Ap
                 <div className="mt-0.5 font-mono text-[13px]">{s.invoiceTotals.length ? s.invoiceTotals.map((t) => money(t.total, t.currency)).join(" + ") : "—"}</div>
               </div>
             </div>
+            {status?.aiBudget && (
+              <div className="stitch-t mt-4 pt-4 text-[12.5px]">
+                <div className="flex items-center justify-between text-ink-3">
+                  <span>Free Workers AI quota today (resets 00:00 UTC)</span>
+                  {status.aiBudget.tripped && <span className="font-semibold text-thread">paused</span>}
+                </div>
+                <QuotaBar label="calls" used={status.aiBudget.calls} cap={status.aiBudget.callCap} />
+                <QuotaBar label="neurons" used={status.aiBudget.neurons} cap={status.aiBudget.neuronCap} />
+              </div>
+            )}
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function QuotaBar({ label, used, cap }: { label: string; used: number; cap: number }) {
+  const pct = cap > 0 ? Math.min(100, (used / cap) * 100) : 100;
+  return (
+    <div className="mt-2 grid grid-cols-[70px_1fr_96px] items-center gap-3">
+      <span className="text-ink-2">{label}</span>
+      <span className="h-2 overflow-hidden rounded-full bg-paper-2">
+        <span className={cx("block h-full rounded-full", pct >= 90 ? "bg-thread" : "bg-gold")} style={{ width: `${pct}%` }} />
+      </span>
+      <span className="text-right font-mono tabular-nums text-ink-3">
+        {used.toLocaleString()} / {cap.toLocaleString()}
+      </span>
     </div>
   );
 }

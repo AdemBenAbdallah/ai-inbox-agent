@@ -6,6 +6,10 @@ import { AGENT_TOOLS, ToolError, type AgentEmail, type AgentState, type OrderLoo
 
 export interface AgentDeps {
   llm: LLMProvider;
+  /** Used for this email if `llm` errors or returns unusable output (e.g. invalid tool calls twice). */
+  fallback?: LLMProvider;
+  /** Pre-set note when `llm` is already the fallback (e.g. daily AI cap reached). */
+  fallbackNote?: string | null;
   orders: OrderLookup;
   businessName: string;
   maxSteps?: number;
@@ -19,6 +23,7 @@ export interface AgentRunResult extends AgentState {
   durationMs: number;
   provider: ProviderName;
   model: string;
+  fallbackReason: string | null;
 }
 
 /**
@@ -29,8 +34,28 @@ export interface AgentRunResult extends AgentState {
  */
 export async function runInboxAgent(email: AgentEmail, deps: AgentDeps): Promise<AgentRunResult> {
   const started = Date.now();
+  try {
+    const attempt = await attemptRun(email, deps, deps.llm);
+    if (!attempt.classification && deps.fallback && deps.llm.name !== "demo") {
+      throw new Error("the model finished without calling classify_email");
+    }
+    return { ...attempt, durationMs: Date.now() - started, fallbackReason: deps.fallbackNote ?? null };
+  } catch (err) {
+    if (!deps.fallback || deps.llm.name === "demo") throw err;
+    const reason = `${deps.llm.name} (${deps.llm.model}) failed: ${err instanceof Error ? err.message : String(err)} — demo rules handled this email.`;
+    console.warn(JSON.stringify({ event: "agent_fallback", emailId: email.id, reason }));
+    const attempt = await attemptRun(email, deps, deps.fallback);
+    return { ...attempt, durationMs: Date.now() - started, fallbackReason: reason.slice(0, 600) };
+  }
+}
+
+async function attemptRun(
+  email: AgentEmail,
+  deps: AgentDeps,
+  llm: LLMProvider,
+): Promise<Omit<AgentRunResult, "durationMs" | "fallbackReason">> {
   const state: AgentState = { classification: null, invoice: null, orders: [], draft: null, escalation: null };
-  const ctx: ToolContext = { email, llm: deps.llm, orders: deps.orders, businessName: deps.businessName, state };
+  const ctx: ToolContext = { email, llm, orders: deps.orders, businessName: deps.businessName, state };
   const steps: AgentStep[] = [];
 
   const executeTool = async (call: ToolCall): Promise<ToolExecution> => {
@@ -56,7 +81,7 @@ export async function runInboxAgent(email: AgentEmail, deps: AgentDeps): Promise
     }
   };
 
-  const loop = await deps.llm.runAgentLoop({
+  const loop = await llm.runAgentLoop({
     system: agentSystemPrompt(deps.businessName),
     prompt: emailPrompt(email),
     tools: AGENT_TOOLS,
@@ -71,8 +96,7 @@ export async function runInboxAgent(email: AgentEmail, deps: AgentDeps): Promise
     summary: loop.finalText,
     turns: loop.turns,
     stopReason: loop.stopReason,
-    durationMs: Date.now() - started,
-    provider: deps.llm.name,
-    model: deps.llm.model,
+    provider: llm.name,
+    model: llm.model,
   };
 }

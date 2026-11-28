@@ -3,7 +3,29 @@ import { runInboxAgent } from "./agent/run";
 import type { AgentEmail } from "./agent/tools";
 import { clearAgentOutput, d1OrderLookup, ensureSeeded, getEmail, getEmailRow, insertEmail, markFailed, newId, saveAgentRun } from "./db";
 import type { Env } from "./env";
-import { getProvider } from "./llm";
+import { selectProvider, type ProviderChoice } from "./llm";
+import { AiBudget, parseCaps } from "./llm/budget";
+import { DemoProvider } from "./llm/demo";
+import type { AiRunner } from "./llm/workers-ai";
+
+export interface RunOptions {
+  /** Skip AI and use the offline demo rules (used to pre-fill the starter inbox for free). */
+  forceDemo?: string;
+}
+
+export function aiBudget(env: Env): AiBudget {
+  return new AiBudget(env.DB, parseCaps(env));
+}
+
+/** Adapt the typed `AI` binding to the provider's model-agnostic runner interface. */
+function aiRunner(ai: Ai): AiRunner {
+  return { run: (model, inputs) => ai.run(model as keyof AiModels, inputs as AiModels[keyof AiModels]["inputs"]) };
+}
+
+export async function chooseEngine(env: Env, opts: RunOptions = {}): Promise<ProviderChoice> {
+  if (opts.forceDemo) return { provider: new DemoProvider(), note: opts.forceDemo };
+  return selectProvider(env, env.AI ? { ai: aiRunner(env.AI), budget: aiBudget(env) } : null);
+}
 
 const MAX_BODY = 20_000;
 
@@ -19,10 +41,13 @@ function normalize(input: InboundEmail, env: Env): Omit<AgentEmail, "id"> {
   };
 }
 
-async function runAndSave(env: Env, email: AgentEmail): Promise<void> {
+async function runAndSave(env: Env, email: AgentEmail, opts: RunOptions = {}): Promise<void> {
   try {
+    const engine = await chooseEngine(env, opts);
     const run = await runInboxAgent(email, {
-      llm: getProvider(env),
+      llm: engine.provider,
+      fallback: new DemoProvider(),
+      fallbackNote: engine.note,
       orders: d1OrderLookup(env.DB),
       businessName: env.BUSINESS_NAME,
     });
@@ -39,12 +64,12 @@ export async function ingestEmail(
   env: Env,
   input: InboundEmail,
   source: EmailSource,
-  opts: { seedKey?: string } = {},
+  opts: { seedKey?: string } & RunOptions = {},
 ): Promise<EmailDetail> {
   await ensureSeeded(env.DB);
   const email: AgentEmail = { id: newId("em"), ...normalize(input, env) };
   await insertEmail(env.DB, { ...email, source, seedKey: opts.seedKey ?? null });
-  await runAndSave(env, email);
+  await runAndSave(env, email, opts);
   return (await getEmail(env.DB, email.id))!;
 }
 

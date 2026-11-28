@@ -1,9 +1,7 @@
-import { CATEGORY_LABELS, type AgentStep, type Category, type EmailDetail, type Order } from "../../shared/types";
-import { duration, money, shortDate } from "../lib/format";
+import { CATEGORY_LABELS, ENGINE_LABELS, type AgentStep, type Category, type EmailDetail, type Order } from "../../shared/types";
+import { duration, money, shortDate, shortModel } from "../lib/format";
 import { IconAlert, IconRefresh, ToolIcon } from "./Icons";
 import { Button, CATEGORY_VAR, CategoryTag, Eyebrow, SentimentText, cx } from "./ui";
-
-const PROVIDER = { anthropic: "Claude", openai: "OpenAI", demo: "Demo rules" } as const;
 
 export function AgentPanel({ email: e, onReprocess, reprocessing }: { email: EmailDetail; onReprocess: () => void; reprocessing: boolean }) {
   const c = e.classification;
@@ -12,13 +10,20 @@ export function AgentPanel({ email: e, onReprocess, reprocessing }: { email: Ema
       <div className="flex items-start justify-between gap-3">
         <div>
           <Eyebrow>Agent run</Eyebrow>
-          <div className="mt-1 text-[12px] text-ink-3">
+          <div className="mt-1.5">
             {e.provider ? (
-              <>
-                {PROVIDER[e.provider]} · <span className="font-mono">{e.model}</span>
-              </>
+              <span
+                className={cx(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-medium",
+                  e.provider === "demo" ? "border-dashed border-gold/60 bg-gold/10 text-gold" : "border-olive-2/50 bg-olive-soft text-olive",
+                )}
+              >
+                <span className={cx("size-1.5 rounded-full", e.provider === "demo" ? "bg-gold" : "bg-olive-2")} />
+                {ENGINE_LABELS[e.provider]}
+                {e.provider !== "demo" && <span className="font-mono font-normal opacity-80">· {shortModel(e.model)}</span>}
+              </span>
             ) : (
-              "Not processed yet"
+              <span className="text-[12px] text-ink-3">Not processed yet</span>
             )}
           </div>
           <div className="mt-0.5 text-[12px] text-ink-3 tabular-nums">
@@ -34,6 +39,13 @@ export function AgentPanel({ email: e, onReprocess, reprocessing }: { email: Ema
         <div className="mt-4 flex gap-2 rounded-lg border border-thread/50 bg-thread-soft/60 px-3 py-2.5 text-[12.5px] text-thread">
           <IconAlert className="mt-0.5 shrink-0" />
           <span>{e.error ?? "The agent failed on this email."}</span>
+        </div>
+      )}
+
+      {e.fallbackReason && (
+        <div className="mt-4 rounded-lg border border-dashed border-gold/60 bg-gold/[0.07] px-3 py-2.5 text-[12px] leading-relaxed text-ink-2">
+          <span className="font-semibold text-gold">Engine note · </span>
+          {e.fallbackReason}
         </div>
       )}
 

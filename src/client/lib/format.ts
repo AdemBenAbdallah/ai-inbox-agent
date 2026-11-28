@@ -1,5 +1,8 @@
 const DAY = 86_400_000;
 
+/** "@cf/zai-org/glm-4.7-flash" → "glm-4.7-flash" */
+export const shortModel = (m: string | null | undefined) => (m ? m.split("/").pop() ?? m : "");
+
 export function relativeTime(iso: string, now = Date.now()): string {
   const diff = now - new Date(iso).getTime();
   const min = Math.round(diff / 60_000);

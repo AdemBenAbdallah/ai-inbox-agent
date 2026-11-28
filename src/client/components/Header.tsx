@@ -1,4 +1,5 @@
-import type { AppStatus } from "../../shared/types";
+import { ENGINE_LABELS, type AppStatus } from "../../shared/types";
+import { shortModel } from "../lib/format";
 import type { View } from "../lib/hooks";
 import { IconChart, IconCheck, IconInbox, IconMoon, IconPaste, IconPlus, IconReceipt, IconRefresh, IconSun, Logo } from "./Icons";
 import { Button, cx } from "./ui";
@@ -9,8 +10,6 @@ const NAV: { view: View; label: string; icon: typeof IconInbox }[] = [
   { view: "invoices", label: "Invoices", icon: IconReceipt },
   { view: "dashboard", label: "Dashboard", icon: IconChart },
 ];
-
-const PROVIDER_LABEL = { anthropic: "Claude", openai: "OpenAI", demo: "Rules" } as const;
 
 interface Props {
   view: View;
@@ -62,15 +61,20 @@ export function Header(p: Props) {
             (p.status.demoMode ? (
               <span
                 className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-dashed border-gold/60 bg-gold/10 px-2.5 py-1 text-[11.5px] font-medium text-gold"
-                title="No API key configured: a deterministic rule-based planner drives the same tools offline."
+                title={p.status.engineNote ?? "No AI engine configured: a deterministic rule-based planner drives the same tools offline."}
               >
                 <span className="size-1.5 rounded-full bg-gold" />
-                Demo mode — add an API key for real AI
+                {p.status.engineNote ? "Demo mode — today's free AI quota is used up" : "Demo mode — add an API key for real AI"}
               </span>
             ) : (
-              <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-line-2 px-2.5 py-1 text-[11.5px] text-ink-2">
+              <span
+                className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-line-2 px-2.5 py-1 text-[11.5px] text-ink-2"
+                title={p.status.aiBudget ? `Free quota today: ${p.status.aiBudget.calls}/${p.status.aiBudget.callCap} calls, ~${p.status.aiBudget.neurons}/${p.status.aiBudget.neuronCap} neurons` : undefined}
+              >
                 <span className="size-1.5 rounded-full bg-olive-2" />
-                {PROVIDER_LABEL[p.status.provider]} · <span className="font-mono">{p.status.model}</span>
+                <span>{ENGINE_LABELS[p.status.provider]}</span>
+                <span className="text-ink-3">·</span>
+                <span className="font-mono">{shortModel(p.status.model)}</span>
               </span>
             ))}
           {p.status?.demoMode && (

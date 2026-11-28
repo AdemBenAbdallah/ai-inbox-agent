@@ -124,6 +124,7 @@ interface EmailRow {
   provider: EmailDetail["provider"];
   model: string | null;
   error: string | null;
+  fallback_reason: string | null;
   read: number;
   has_invoice?: number;
   draft_status?: DraftStatus | null;
@@ -205,6 +206,7 @@ export async function getEmail(db: D1Database, id: string): Promise<EmailDetail 
     provider: row.provider,
     model: row.model,
     error: row.error,
+    fallbackReason: row.fallback_reason,
     steps: steps.results.map(toStep),
     invoice: invoice ? toInvoice(invoice) : null,
     draft: draft ? toDraft(draft) : null,
@@ -226,7 +228,7 @@ export async function clearAgentOutput(db: D1Database, id: string) {
     db.prepare("DELETE FROM agent_steps WHERE email_id = ?").bind(id),
     db.prepare("DELETE FROM invoices WHERE email_id = ?").bind(id),
     db.prepare("DELETE FROM drafts WHERE email_id = ? AND status = 'pending'").bind(id),
-    db.prepare("UPDATE emails SET status = 'processing', error = NULL WHERE id = ?").bind(id),
+    db.prepare("UPDATE emails SET status = 'processing', error = NULL, fallback_reason = NULL WHERE id = ?").bind(id),
   ]);
 }
 
@@ -238,7 +240,7 @@ export async function saveAgentRun(db: D1Database, email: { id: string; fromEmai
     db
       .prepare(
         `UPDATE emails SET status = 'processed', category = ?, confidence = ?, urgency = ?, sentiment = ?, classification_json = ?,
-           agent_summary = ?, escalated = ?, escalation_reason = ?, linked_orders_json = ?, processing_ms = ?, provider = ?, model = ?, error = NULL
+           agent_summary = ?, escalated = ?, escalation_reason = ?, linked_orders_json = ?, processing_ms = ?, provider = ?, model = ?, fallback_reason = ?, error = NULL
          WHERE id = ?`,
       )
       .bind(
@@ -254,6 +256,7 @@ export async function saveAgentRun(db: D1Database, email: { id: string; fromEmai
         run.durationMs,
         run.provider,
         run.model,
+        run.fallbackReason,
         email.id,
       ),
   ];

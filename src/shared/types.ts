@@ -22,7 +22,14 @@ export const CATEGORY_LABELS: Record<Category, string> = {
 export type Urgency = "low" | "normal" | "high" | "urgent";
 export type Sentiment = "positive" | "neutral" | "negative" | "angry";
 export type EmailSource = "seed" | "simulated" | "paste" | "webhook" | "email-worker";
-export type ProviderName = "anthropic" | "openai" | "demo";
+export type ProviderName = "anthropic" | "openai" | "workers-ai" | "demo";
+
+export const ENGINE_LABELS: Record<ProviderName, string> = {
+  anthropic: "Claude",
+  openai: "OpenAI",
+  "workers-ai": "Workers AI (free)",
+  demo: "Demo rules",
+};
 
 export interface EmailListItem {
   id: string;
@@ -127,6 +134,8 @@ export interface EmailDetail extends EmailListItem {
   provider: ProviderName | null;
   model: string | null;
   error: string | null;
+  /** Set when the preferred engine didn't run (budget/cap, model error) and demo rules took over. */
+  fallbackReason: string | null;
   steps: AgentStep[];
   invoice: Invoice | null;
   draft: Draft | null;
@@ -146,10 +155,22 @@ export interface Stats {
   toolCalls: Record<string, number>;
 }
 
+export interface AiBudgetInfo {
+  calls: number;
+  callCap: number;
+  neurons: number;
+  neuronCap: number;
+  tripped: string | null;
+}
+
 export interface AppStatus {
+  /** Engine that will process the next email. */
   provider: ProviderName;
   model: string;
   demoMode: boolean;
+  /** Why the app is on demo rules even though an AI engine is configured. */
+  engineNote: string | null;
+  aiBudget: AiBudgetInfo | null;
   resendEnabled: boolean;
   businessName: string;
   seedPoolSize: number;

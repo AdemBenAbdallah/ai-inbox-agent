@@ -106,9 +106,9 @@ export function InboxView(p: Props) {
   }
 
   return (
-    <div className="grid h-full min-h-0 lg:grid-cols-[minmax(300px,360px)_1fr] xl:grid-cols-[minmax(300px,360px)_1fr_minmax(340px,400px)]">
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)_minmax(340px,400px)]">
       {/* ── List ─────────────────────────────────────────── */}
-      <section className={cx("flex min-h-0 flex-col border-r border-line", p.selectedId && "hidden lg:flex")} aria-label="Emails">
+      <section className={cx("flex min-h-0 min-w-0 flex-col border-r border-line", p.selectedId && "hidden lg:flex")} aria-label="Emails">
         <div className="stitch-b px-3 pt-3 pb-2.5">
           <div className="flex items-baseline justify-between px-1">
             <h1 className="font-display text-2xl font-semibold tracking-tight">Inbox</h1>

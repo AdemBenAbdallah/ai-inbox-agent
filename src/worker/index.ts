@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import type { AppStatus } from "../shared/types";
 import {
@@ -16,12 +17,12 @@ import {
   updateDraftContent,
 } from "./db";
 import type { Env } from "./env";
-import { ingestEmail, mapLimit, reprocessEmail } from "./ingest";
+import { aiBudget, chooseEngine, ingestEmail, mapLimit, reprocessEmail } from "./ingest";
 import { invoicesToCsv } from "./lib/csv";
 import { formatZodError } from "./llm/json-schema";
 import { parseRawEmail } from "./lib/parse-email";
 import { sendEmail } from "./lib/send";
-import { getProvider } from "./llm";
+import { hitRateLimit, safeEqual } from "./lib/rate-limit";
 import { buildSeedEmails } from "./seed/emails";
 
 const app = new Hono<{ Bindings: Env }>().basePath("/api");
@@ -30,6 +31,28 @@ app.use(async (c, next) => {
   await ensureSeeded(c.env.DB);
   await next();
 });
+
+/**
+ * Per-IP limit on everything that runs the agent (and so may spend Workers AI quota).
+ * "ingest" covers inbound / paste / simulate / re-run; the demo reset is limited separately.
+ */
+const TEN_MIN = 10 * 60_000;
+function rateLimit(bucket: string, limitFor: (env: Env) => number) {
+  return createMiddleware<{ Bindings: Env }>(async (c, next) => {
+    const ip = c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+    const limit = limitFor(c.env);
+    const r = await hitRateLimit(c.env.DB, `${bucket}:${ip}`, limit, TEN_MIN);
+    c.header("X-RateLimit-Limit", String(limit));
+    c.header("X-RateLimit-Remaining", String(Math.max(0, limit - r.count)));
+    if (!r.allowed) {
+      c.header("Retry-After", String(r.retryAfterSec));
+      return c.json({ error: `Rate limit: ${limit} requests per 10 minutes. Try again in ${Math.ceil(r.retryAfterSec / 60)} min.` }, 429);
+    }
+    await next();
+  });
+}
+const ingestLimit = rateLimit("ingest", (env) => Number.parseInt(env.RATE_LIMIT_PER_10_MIN ?? "", 10) || 15);
+const resetLimit = rateLimit("reset", () => 3);
 
 app.onError((err, c) => {
   console.error(err);
@@ -52,12 +75,21 @@ const DraftPatch = z.object({
 
 // ── status & stats ───────────────────────────────────────────────────────────
 
-app.get("/status", (c) => {
-  const llm = getProvider(c.env);
+app.get("/status", async (c) => {
+  const engine = await chooseEngine(c.env);
+  const budget = c.env.AI ? await aiBudget(c.env).status() : null;
   const status: AppStatus = {
-    provider: llm.name,
-    model: llm.model,
-    demoMode: llm.name === "demo",
+    provider: engine.provider.name,
+    model: engine.provider.model,
+    demoMode: engine.provider.name === "demo",
+    engineNote: engine.note,
+    aiBudget: budget && {
+      calls: budget.calls,
+      callCap: budget.caps.calls,
+      neurons: budget.neurons,
+      neuronCap: budget.caps.neurons,
+      tripped: budget.tripped,
+    },
     resendEnabled: Boolean(c.env.RESEND_API_KEY),
     businessName: c.env.BUSINESS_NAME,
     seedPoolSize: buildSeedEmails().length,
@@ -83,7 +115,7 @@ app.patch("/emails/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-app.post("/emails/:id/reprocess", async (c) => {
+app.post("/emails/:id/reprocess", ingestLimit, async (c) => {
   const email = await reprocessEmail(c.env, c.req.param("id"));
   return email ? c.json(email) : c.json({ error: "Not found" }, 404);
 });
@@ -91,8 +123,8 @@ app.post("/emails/:id/reprocess", async (c) => {
 // ── ingestion ────────────────────────────────────────────────────────────────
 
 /** JSON webhook: any system (Zapier, Postmark/SendGrid inbound, a script…) can POST emails here. */
-app.post("/inbound", async (c) => {
-  if (c.env.INBOUND_SECRET && c.req.header("x-inbound-secret") !== c.env.INBOUND_SECRET) {
+app.post("/inbound", ingestLimit, async (c) => {
+  if (c.env.INBOUND_SECRET && !(await safeEqual(c.req.header("x-inbound-secret") ?? "", c.env.INBOUND_SECRET))) {
     return c.json({ error: "Invalid or missing x-inbound-secret" }, 401);
   }
   const body = InboundBody.safeParse(await c.req.json().catch(() => null));
@@ -102,7 +134,7 @@ app.post("/inbound", async (c) => {
 });
 
 /** Paste a raw RFC 822 email (headers + body). */
-app.post("/ingest/raw", async (c) => {
+app.post("/ingest/raw", ingestLimit, async (c) => {
   const body = z.object({ raw: z.string().min(10).max(200_000) }).safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: formatZodError(body.error) }, 400);
   const parsed = await parseRawEmail(body.data.raw);
@@ -113,7 +145,7 @@ app.post("/ingest/raw", async (c) => {
 });
 
 /** Drop a random seeded email into the inbox (prefers ones not delivered yet). */
-app.post("/demo/simulate", async (c) => {
+app.post("/demo/simulate", ingestLimit, async (c) => {
   const pool = buildSeedEmails();
   const present = await seedKeysInInbox(c.env.DB);
   const fresh = pool.filter((e) => !present.has(e.key));
@@ -123,13 +155,21 @@ app.post("/demo/simulate", async (c) => {
   return c.json(email, 201);
 });
 
-/** Clear the inbox and run the agent over the starter set of demo emails. */
-app.post("/demo/reset", async (c) => {
+/**
+ * Clear the inbox and run the agent over the starter set of demo emails.
+ * The starter inbox uses the free offline rules so one click can't burn the daily
+ * AI quota; every *new* email (simulate, paste, webhook, Email Routing) and "Re-run"
+ * goes through the AI engine.
+ */
+app.post("/demo/reset", resetLimit, async (c) => {
   await resetInbox(c.env.DB);
   const now = Date.now();
   const starters = buildSeedEmails().filter((e) => !e.holdBack);
   await mapLimit(starters, 4, (e) =>
-    ingestEmail(c.env, { ...e, receivedAt: new Date(now - e.minutesAgo * 60_000).toISOString() }, "seed", { seedKey: e.key }),
+    ingestEmail(c.env, { ...e, receivedAt: new Date(now - e.minutesAgo * 60_000).toISOString() }, "seed", {
+      seedKey: e.key,
+      forceDemo: "Starter inbox pre-processed with the offline demo rules to save the free AI quota. Click Re-run, or simulate a new email, to see the AI engine.",
+    }),
   );
   return c.json({ ok: true, processed: starters.length });
 });

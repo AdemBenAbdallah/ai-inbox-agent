@@ -122,6 +122,29 @@ export function isSenderCustomer(order: Order, email: { fromEmail: string }): bo
   return order.customerEmail.trim().toLowerCase() === email.fromEmail.trim().toLowerCase();
 }
 
+/**
+ * Some small models return the whole reply on one line. Restore the email layout:
+ * greeting line, paragraphs, and the "Warmly, / Sam / <business>" sign-off.
+ */
+export function tidyDraftBody(body: string, business: string): string {
+  let b = body.replace(/\r\n/g, "\n").trim();
+  if (/\n/.test(b)) return b;
+  b = b.replace(/^((?:Hi|Hello|Dear|Hey)\s+[^,.!?]{1,40},|[\p{Lu}][\p{L}'-]{1,30},)\s+/u, "$1\n\n");
+  b = b.replace(/\s*\b(Warmly|Best|Kind regards|Thanks),\s*Sam\b\s*/i, `\n\n$1,\nSam\n`);
+  if (b.endsWith(`Sam\n${business}`) === false && b.includes("\nSam\n")) b = `${b.slice(0, b.lastIndexOf("\nSam\n"))}\nSam\n${business}`;
+  // Split the body into paragraphs of ~2 sentences.
+  return b
+    .split("\n\n")
+    .map((p) => {
+      if (/^(Warmly|Best|Kind regards|Thanks),/.test(p) || p.length < 200 || !/[.!?]\s/.test(p)) return p;
+      const sentences = p.match(/[^.!?]+[.!?]+(?:\s+|$)/g) ?? [p];
+      const chunks: string[] = [];
+      for (let i = 0; i < sentences.length; i += 2) chunks.push(sentences.slice(i, i + 2).join("").trim());
+      return chunks.join("\n\n");
+    })
+    .join("\n\n");
+}
+
 export const draftReplyTool = defineTool({
   name: "draft_reply",
   description:
@@ -166,6 +189,7 @@ Order data: ${order ? JSON.stringify(order) : "none found"}`,
         businessName: ctx.businessName,
       },
     });
+    draft.body = tidyDraftBody(draft.body, ctx.businessName);
     ctx.state.draft = { subject: draft.subject, body: draft.body, tone: input.tone };
     return {
       status: "queued_for_human_approval",
